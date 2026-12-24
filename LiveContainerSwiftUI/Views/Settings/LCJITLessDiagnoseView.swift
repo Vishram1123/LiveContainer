@@ -418,22 +418,19 @@ struct LCJITLessDiagnoseView : View {
     func validateCertificate() {
         certificateStatus = -1
         certificateValidateUntil = nil
+        certTeamId = nil
         LCUtils.validateCertificate { status, date, ou, error in
-            if let error {
-                errorInfo = error.loc
-                errorShow = true
-                certificateStatus = 2
-                return
-            }
             certificateStatus = Int(status)
             if let date {
-                let formatter1 = DateFormatter()
-                formatter1.dateStyle = .short
-                formatter1.timeStyle = .medium
-                certificateValidateUntil = formatter1.string(from: date)
+                let formatter = DateFormatter()
+                formatter.dateStyle = .short
+                formatter.timeStyle = .medium
+                certificateValidateUntil = formatter.string(from: date)
             }
-            if let ou {
-                certTeamId = ou
+            certTeamId = ou
+            if let error {
+                errorInfo = "\(error.localizedDescription), code: \((error as NSError).code)"
+                errorShow = true
             }
         }
     }
