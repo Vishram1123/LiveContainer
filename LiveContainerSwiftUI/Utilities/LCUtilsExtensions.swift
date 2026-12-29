@@ -15,23 +15,24 @@ extension LCUtils {
             return
         }
         let fm = FileManager.default
+        var isFolder :ObjCBool = false
         // a disabled folder is renamed to .disabled; skip it, it gets signed again once re-enabled
-        if !fm.fileExists(atPath: tweakFolderUrl.path) {
+        if !fm.fileExists(atPath: tweakFolderUrl.path, isDirectory: &isFolder) {
             let disabledUrl = tweakFolderUrl.deletingLastPathComponent().appendingPathComponent(tweakFolderUrl.lastPathComponent + ".disabled")
-            if fm.fileExists(atPath: disabledUrl.path) {
+            if fm.fileExists(atPath: disabledUrl.path, isDirectory: &isFolder) {
                 return
             }
-        }
-        var isFolder :ObjCBool = false
-        if(fm.fileExists(atPath: tweakFolderUrl.path, isDirectory: &isFolder) && !isFolder.boolValue) {
-            return
         }
         
         // check if re-sign is needed
         // if signature is invalid, we need to re-sign. dylib and framework's main binary are supported.
-        // Plain subfolders (manually-organized tweaks, or a deb-imported tweak's own folder) are
+        // tweakFolderUrl may also be a single dylib or framework (one that was just added). Plain
+        // subfolders (manually-organized tweaks, or a deb-imported tweak's own folder) are
         // recursed into so nested dylibs/frameworks get signed too.
-        let filesToSign = collectFilesToSign(in: tweakFolderUrl, force: force, fm: fm)
+        let isSingleItem = !isFolder.boolValue || tweakFolderUrl.pathExtension == "framework"
+        let filesToSign = isSingleItem
+            ? filterFilesToSign([tweakFolderUrl], force: force, fm: fm)
+            : collectFilesToSign(in: tweakFolderUrl, force: force, fm: fm)
 
         if filesToSign.isEmpty {
             return
@@ -68,6 +69,10 @@ extension LCUtils {
         guard let fileURLs = try? fm.contentsOfDirectory(at: folderUrl, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) else {
             return []
         }
+        return filterFilesToSign(fileURLs, force: force, fm: fm)
+    }
+
+    private static func filterFilesToSign(_ fileURLs: [URL], force: Bool, fm: FileManager) -> [URL] {
         var result: [URL] = []
         for fileURL in fileURLs {
             var fileURL = fileURL
@@ -534,7 +539,7 @@ extension LCUtils {
         let sideStoreApp = LCAppModel(appInfo: BuiltInSideStoreAppInfo.shared, delegate: delegate)
         
         Task {
-            try await sideStoreApp.runApp(bundleIdOverride: "builtinSideStore", urlStr: urlStr)
+            try await sideStoreApp.runApp(multitask: false, bundleIdOverride: "builtinSideStore", urlStr: urlStr)
         }
     }
 }
