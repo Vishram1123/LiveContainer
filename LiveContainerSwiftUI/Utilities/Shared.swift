@@ -53,14 +53,28 @@ struct LCPath {
 }
 
 class SharedModel: ObservableObject {
-    @Published var selectedTab: LCTabIdentifier = .apps
-    @Published var deepLink: URL?
+    @Published var selectedTab: String = "apps" {
+        didSet {
+            guard selectedTab != oldValue else { return }
+            NotificationCenter.default.post(name: .LCUITabSelectionDidChange, object: selectedTab)
+        }
+    }
+
+    enum AppRequest: Equatable {
+        case open(URL)
+        case install(URL)
+    }
+
+    @Published var appRequest: AppRequest?
+    @Published var settingsDeepLink: URL?
     
     @Published var isHiddenAppUnlocked = false
     @Published var developerMode = false
     // 0 = current liveContainer is the primary one,
     // 2 = current liveContainer is not the primary one
     @Published var multiLCStatus = 0
+    @Published var tabLayout = LCTabLayout()
+    @Published var tabBadges: [String: String] = [:]
     @Published var isJITModalOpen = false
     
     @Published var enableMultipleWindow = false
@@ -88,6 +102,12 @@ class SharedModel: ObservableObject {
     var mainWindowOpened = false
     
     public static let keychainAccessGroupCount = 128
+
+    var canEditAppGrid: Bool { multiLCStatus == 0 }
+
+    func gridOrder(hidden: Bool) -> LCAppGridOrder {
+        LCAppGridOrder(hidden: hidden, defaults: LCUtils.appGroupUserDefault, canWrite: canEditAppGrid)
+    }
     
     func updateMultiLCStatus() {
         if LCUtils.appUrlScheme()?.lowercased() != "livecontainer" {
@@ -105,6 +125,32 @@ class SharedModel: ObservableObject {
 class DataManager {
     static let shared = DataManager()
     let model = SharedModel()
+}
+
+extension LCUITweakHelper: LCUITabSelection {
+    public static var selectedTab: String {
+        DataManager.shared.model.selectedTab
+    }
+
+    @discardableResult
+    public static func setBadge(_ text: String?, forTab tag: String) -> Bool {
+        let model = DataManager.shared.model
+        guard model.tabs.contains(where: { $0.id == tag }) else { return false }
+        if model.tabBadges[tag] != text {
+            model.tabBadges[tag] = text
+        }
+        return true
+    }
+
+    @discardableResult
+    public static func selectTab(_ tag: String) -> Bool {
+        let model = DataManager.shared.model
+        guard model.visibleTabs.contains(where: { $0.id == tag }) else { return false }
+        if model.selectedTab != tag {
+            model.selectedTab = tag
+        }
+        return true
+    }
 }
 
 class AlertHelper<T> : ObservableObject {
@@ -303,14 +349,6 @@ struct JITStreamerEBMountResponse : Codable {
 extension NSNotification {
     static let InstallAppNotification = Notification.Name.init("InstallAppNotification")
 }
-
-public enum LCTabIdentifier: Hashable {
-    case sources
-    case apps
-    case tweaks
-    case settings
-}
-
 
 enum BatchMoveError: LocalizedError {
     case emptySource(URL)

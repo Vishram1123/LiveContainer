@@ -429,12 +429,21 @@ struct LCTweakFolderView : View {
                 let isFramework = toPath.lastPathComponent.hasSuffix(".framework")
                 let isTweak = toPath.lastPathComponent.hasSuffix(".dylib")
                 self.tweakItems.append(LCTweakItem(fileUrl: toPath, isFolder: false, isFramework: isFramework, isTweak: isTweak, isEnabled: true, isDebImportedTweak: false))
+                
+                try await LCUtils.signTweaks(tweakFolderUrl: toPath, force: true) { p in
+                    isTweakSigning = true
+                }
+                isTweakSigning = false
             }
 
             // a .deb can drop multiple items (dylib + plist, a framework, a bundle),
             // so re-scan the folder from disk rather than tracking them one by one
             if didImportDeb {
                 tweakItems = try LCTweakFolderView.scanTweakItems(at: baseUrl)
+                try await LCUtils.signTweaks(tweakFolderUrl: baseUrl) { p in
+                    isTweakSigning = true
+                }
+                isTweakSigning = false
             }
         } catch {
             errorInfo = error.localizedDescription
