@@ -97,9 +97,15 @@ static void TweakLoaderConstructor(void) {
     
     NSMutableArray *errors = [NSMutableArray new];
     
-    NSString *globalTweakFolder = [tweakFolderRoot stringByAppendingPathComponent:@"global"];
-    NSArray<NSURL *> *globalTweaks = [NSFileManager.defaultManager contentsOfDirectoryAtURL:[NSURL fileURLWithPath:globalTweakFolder]
-    includingPropertiesForKeys:@[NSURLIsDirectoryKey] options:0 error:nil];
+    // The tweak folder root is the global folder. LiveContainer sets LC_SKIP_GLOBAL_TWEAKS when it
+    // loads this into itself only for add-ons, which must not pull in the user's global tweaks.
+    NSString *globalTweakFolder = tweakFolderRoot;
+    NSArray<NSURL *> *globalTweaks = nil;
+    if (!getenv("LC_SKIP_GLOBAL_TWEAKS")) {
+        globalTweaks = [NSFileManager.defaultManager contentsOfDirectoryAtURL:[NSURL fileURLWithPath:globalTweakFolder]
+        includingPropertiesForKeys:@[NSURLIsDirectoryKey] options:0 error:nil];
+    }
+    unsetenv("LC_SKIP_GLOBAL_TWEAKS");
     NSString *tweakFolderName = NSUserDefaults.guestAppInfo[@"LCTweakFolder"];
     
     if([globalTweaks count] == 0 && tweakFolderName.length == 0) {
@@ -110,7 +116,7 @@ static void TweakLoaderConstructor(void) {
     // Rewrite the absolute paths deb-imported tweaks use to find their own bundles/frameworks
     // (e.g. /Library/Application Support/Foo.bundle) to wherever DebImporter actually put them,
     // before any tweak dylib is dlopen'd and can go looking for them.
-    NSString *selectedTweakFolderPath = tweakFolderName.length > 0 ? [globalTweakFolder stringByAppendingPathComponent:tweakFolderName] : nil;
+    NSString *selectedTweakFolderPath = tweakFolderName.length > 0 ? [tweakFolderRoot stringByAppendingPathComponent:tweakFolderName] : nil;
     DebPathRedirectInit(globalTweakFolder, selectedTweakFolderPath);
 
     // Load CydiaSubstrate
@@ -133,6 +139,10 @@ static void TweakLoaderConstructor(void) {
 
     for (NSURL *fileURL in globalTweaks) {
         NSString *name = fileURL.lastPathComponent;
+        if ([name isEqualToString:@"TweakLoader.dylib"]) {
+            // skip loading myself
+            continue;
+        }
         if ([name hasSuffix:@".disabled"]) {
             NSLog(@"Skipping disabled global tweak %@", name);
             continue;

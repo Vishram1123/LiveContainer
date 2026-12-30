@@ -961,6 +961,9 @@ int LiveContainerMain(int argc, char *argv[]) {
         
         if (loadTweakLoader) {
             setenv("LC_TWEAKS_FOLDER_ROOT", tweakFolder.UTF8String, 1);
+            if (!loadTweakToItself) {
+                setenv("LC_SKIP_GLOBAL_TWEAKS", "1", 1);
+            }
 #if TARGET_OS_MACCATALYST || TARGET_OS_SIMULATOR
             extern void DyldHookLoadableIntoProcess(void);
             DyldHookLoadableIntoProcess();
